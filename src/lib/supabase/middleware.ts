@@ -40,7 +40,10 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isProtectedAppRoute =
-    pathname.startsWith("/campus") || pathname.startsWith("/ta-scheduler");
+    pathname.startsWith("/campus") ||
+    pathname.startsWith("/ta-scheduler") ||
+    pathname.startsWith("/planner") ||
+    pathname.startsWith("/parent-profile");
 
   if (isProtectedAppRoute) {
     const {

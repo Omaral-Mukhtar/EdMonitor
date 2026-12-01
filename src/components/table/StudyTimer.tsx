@@ -23,6 +23,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   applyTableTimerSync,
   buildTimerSyncPayload,
+  computeFocusScorePct,
   formatTimerClock,
   pauseFocusManual,
   resetTimer,
@@ -64,6 +65,12 @@ interface StudyTimerProps {
   registerFinishHandler?: (
     handler: (() => Promise<void>) | null
   ) => void;
+  onSessionCompleted?: (info: {
+    focusedSeconds: number;
+    focusScorePct: number;
+    completedSprint: boolean;
+  }) => void;
+  sprintMinutes?: 25 | 15;
 }
 
 const VISUAL_STATE_STYLES: Record<
@@ -129,6 +136,8 @@ export function StudyTimer({
   onStateChange,
   onSyncedWithTableChange,
   registerFinishHandler,
+  onSessionCompleted,
+  sprintMinutes = 25,
 }: StudyTimerProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -322,6 +331,15 @@ export function StudyTimer({
       }
 
       if (result.completedFocusBlock) {
+        const computedScore = computeFocusScorePct(
+          result.state.focusedSeconds,
+          distractionCountRef.current
+        );
+        onSessionCompleted?.({
+          focusedSeconds: result.state.focusedSeconds,
+          focusScorePct: computedScore,
+          completedSprint: true,
+        });
         void patchServerSession({
           endSession: true,
           focusedSeconds: result.state.focusedSeconds,
@@ -344,6 +362,7 @@ export function StudyTimer({
   }, [
     broadcastTimerState,
     onResetDistractionCount,
+    onSessionCompleted,
     onStateChange,
     patchServerSession,
     timerState.visualState,
@@ -424,6 +443,17 @@ export function StudyTimer({
           });
         }
       }
+      if (snapshot.focusedSeconds > 0) {
+        const computedScore = computeFocusScorePct(
+          snapshot.focusedSeconds,
+          distractionCountRef.current
+        );
+        onSessionCompleted?.({
+          focusedSeconds: snapshot.focusedSeconds,
+          focusScorePct: result?.session.focusScorePct ?? computedScore,
+          completedSprint: false,
+        });
+      }
       onResetDistractionCount?.();
       if (result) {
         setStatusMessage(
@@ -459,7 +489,7 @@ export function StudyTimer({
       {/* Minimal Floating Pill */}
       <div
         className={cn(
-          "pointer-events-auto flex h-11 items-center gap-2 rounded-full border bg-white/88 px-3 text-slate-900 shadow-lg backdrop-blur-md transition-colors",
+          "pointer-events-auto flex h-11 items-center gap-2 rounded-full border bg-white/90 px-3 text-slate-900 shadow-lg backdrop-blur-md transition-colors",
           visual.pillBorderClass
         )}
       >
@@ -561,7 +591,9 @@ export function StudyTimer({
                 className="w-full border-slate-200 bg-slate-50 text-xs text-slate-800 hover:bg-slate-100"
               >
                 <SelectValue>
-                  {techniqueDef.label} ({techniqueDef.badge})
+                  {techniqueDef.id === "pomodoro"
+                    ? `${sprintMinutes === 15 ? "Gentle Sprint" : "Standard Sprint"} (${sprintMinutes}/5)`
+                    : `${techniqueDef.label} (${techniqueDef.badge})`}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent className="border-slate-200 bg-white text-slate-900">

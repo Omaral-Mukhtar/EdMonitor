@@ -15,9 +15,9 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EdMonitor — Collaborative STEM Study Rooms & TA Scheduler",
+  title: "EdMonitor — Middle School Focus Studio & Study Planner (Prep 1–3)",
   description:
-    "Focused STEM study rooms for Math, Physics, and Chemistry with live presence, whiteboard AI enhancement, and conflict-free TA scheduling.",
+    "Parent-tailored Middle School (Grades 7–9 / Prep 1–3) focus studio with browser-local CV Focus Guard, live parent notifications, conflict-free time planner, and syllabus-locked Socratic Math AI whiteboard.",
 };
 
 export default function RootLayout({

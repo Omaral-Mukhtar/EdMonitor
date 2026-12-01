@@ -79,23 +79,40 @@ export interface StudyTimerState {
   focusedMs: number;
   focusedSeconds: number;
   phaseEndsAt: string | null;
+  customFocusSeconds?: number;
 }
 
-export function getInitialDisplayMs(technique: StudyTechnique): number {
+export function getInitialDisplayMs(
+  technique: StudyTechnique,
+  customFocusSeconds?: number
+): number {
   const def = STUDY_TECHNIQUES[technique];
-  return def.mode === "countdown" ? def.focusSeconds * 1000 : 0;
+  if (def.mode !== "countdown") {
+    return 0;
+  }
+  const seconds =
+    technique === "pomodoro" &&
+    typeof customFocusSeconds === "number" &&
+    customFocusSeconds > 0
+      ? customFocusSeconds
+      : def.focusSeconds;
+  return seconds * 1000;
 }
 
 export function createInitialTimerState(
-  technique: StudyTechnique = "pomodoro"
+  technique: StudyTechnique = "pomodoro",
+  customFocusSeconds?: number
 ): StudyTimerState {
   return {
     technique,
     visualState: "idle",
-    displayMs: getInitialDisplayMs(technique),
+    displayMs: getInitialDisplayMs(technique, customFocusSeconds),
     focusedMs: 0,
     focusedSeconds: 0,
     phaseEndsAt: null,
+    ...(typeof customFocusSeconds === "number" && customFocusSeconds > 0
+      ? { customFocusSeconds }
+      : {}),
   };
 }
 
@@ -139,7 +156,7 @@ export function selectTimerTechnique(
   if (state.technique === technique && state.visualState === "idle") {
     return state;
   }
-  return createInitialTimerState(technique);
+  return createInitialTimerState(technique, state.customFocusSeconds);
 }
 
 export function startFocusBlock(
@@ -153,7 +170,7 @@ export function startFocusBlock(
 
   const nextDisplayMs = isResuming
     ? state.displayMs
-    : getInitialDisplayMs(state.technique);
+    : getInitialDisplayMs(state.technique, state.customFocusSeconds);
 
   const nextFocusedMs = isResuming ? state.focusedMs : 0;
   const nextPhaseEndsAt =
@@ -168,6 +185,9 @@ export function startFocusBlock(
     focusedMs: nextFocusedMs,
     focusedSeconds: Math.floor(nextFocusedMs / 1000),
     phaseEndsAt: nextPhaseEndsAt,
+    ...(state.customFocusSeconds
+      ? { customFocusSeconds: state.customFocusSeconds }
+      : {}),
   };
 }
 
@@ -209,7 +229,7 @@ export function startBreakBlock(
 }
 
 export function resetTimer(state: StudyTimerState): StudyTimerState {
-  return createInitialTimerState(state.technique);
+  return createInitialTimerState(state.technique, state.customFocusSeconds);
 }
 
 export interface TimerTickResult {
@@ -286,7 +306,10 @@ export function tickTimer(
         state: {
           ...state,
           visualState: "idle",
-          displayMs: getInitialDisplayMs(state.technique),
+          displayMs: getInitialDisplayMs(
+            state.technique,
+            state.customFocusSeconds
+          ),
           phaseEndsAt: null,
         },
         completedFocusBlock: false,

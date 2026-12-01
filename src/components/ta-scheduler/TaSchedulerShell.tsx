@@ -219,16 +219,16 @@ export function TaSchedulerShell({
           <div
             role="group"
             aria-label="Scheduler role view"
-            className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs"
+            className="inline-flex rounded-xl border border-slate-200/90 bg-white p-1 shadow-xs"
           >
             <button
               type="button"
               aria-pressed={role === "student"}
               onClick={() => setRole("student")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
                 role === "student"
-                  ? "bg-slate-900 text-white"
+                  ? "bg-indigo-600 text-white shadow-2xs"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               )}
             >
@@ -240,9 +240,9 @@ export function TaSchedulerShell({
               aria-pressed={role === "ta"}
               onClick={() => setRole("ta")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors",
                 role === "ta"
-                  ? "bg-slate-900 text-white"
+                  ? "bg-indigo-600 text-white shadow-2xs"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               )}
             >
@@ -254,7 +254,7 @@ export function TaSchedulerShell({
       </div>
 
       {/* Filters, Week Navigation & TA Primary CTA */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+      <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <Select
             value={cohortFilter}
@@ -382,7 +382,12 @@ export function TaSchedulerShell({
           </div>
 
           {role === "ta" ? (
-            <Button type="button" size="default" onClick={handleOpenNewBooking}>
+            <Button
+              type="button"
+              size="default"
+              onClick={handleOpenNewBooking}
+              className="rounded-xl bg-indigo-600 text-white shadow-xs hover:bg-indigo-700"
+            >
               <Plus data-icon="inline-start" />
               <span>Schedule Discussion</span>
             </Button>

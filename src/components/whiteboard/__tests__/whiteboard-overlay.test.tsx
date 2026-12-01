@@ -320,7 +320,7 @@ describe("WhiteboardOverlay, RoomHudDock & SvgOverlayLayer", () => {
           {
             title: "Plot curves directly",
             explanation: "Skipped diagnostics and plotted y = x^2 and y = 2x.",
-            flaggedMistake: null,
+            flaggedMistake: "Should never appear in Explain Math Topic mode",
             svg: '<svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg"></svg>',
             plotSpec: {
               domain: { xMin: -1, xMax: 3, yMin: -1, yMax: 5 },
@@ -362,6 +362,9 @@ describe("WhiteboardOverlay, RoomHudDock & SvgOverlayLayer", () => {
     expect(
       screen.queryByTestId("ai-concept-check-summary")
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("ai-flagged-mistake")
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId("svg-overlay-mathplot")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
@@ -369,40 +372,56 @@ describe("WhiteboardOverlay, RoomHudDock & SvgOverlayLayer", () => {
     expect(body.diagnosticAnswers).toBeUndefined();
   });
 
-  it("defaults Syllabus Topic and example chips to Math 1 Limits in math-calculus and Math 2 Areas in math-2-integrals", () => {
-    const calculusRoom = getCampusRoomBySlug("math-calculus")!;
-    const integralsRoom = getCampusRoomBySlug("math-2-integrals")!;
+  it("defaults Syllabus Topic and quick presets to Prep 1–3 Middle School topics by room", () => {
+    const prep1Room = getCampusRoomBySlug("math-calculus")!;
+    const prep2Room = getCampusRoomBySlug("math-2-integrals")!;
+    const prep3Room = getCampusRoomBySlug("math-linear-algebra")!;
 
     const { unmount } = render(
       <WhiteboardOverlay
         open={true}
-        room={calculusRoom}
-        tableId="table-1"
-        onClose={vi.fn()}
-      />
-    );
-
-    expect(screen.getByTestId("ai-topic-select")).toHaveValue("math1-limits");
-    expect(screen.getByTestId("ai-example-chip-0")).toHaveTextContent(
-      "Find lim as x -> 1 of (x^2 - 1) / (x - 1)"
-    );
-    expect(screen.getByTestId("ai-example-chip-1")).toHaveTextContent(
-      "Analyze lim as x -> 2 of 1 / (x - 2)"
-    );
-
-    unmount();
-
-    render(
-      <WhiteboardOverlay
-        open={true}
-        room={integralsRoom}
+        room={prep1Room}
         tableId="table-1"
         onClose={vi.fn()}
       />
     );
 
     expect(screen.getByTestId("ai-topic-select")).toHaveValue(
-      "math2-area-between-curves"
+      "prep1-linear-equations"
+    );
+    expect(screen.getByTestId("preset-prep1")).toHaveTextContent("y = 2x - 3");
+    expect(screen.getByTestId("preset-prep2")).toHaveTextContent(
+      "y = 2x + 1 & y = -x + 4"
+    );
+    expect(screen.getByTestId("preset-prep3")).toHaveTextContent("y = x^2 - 4");
+
+    unmount();
+
+    const { unmount: unmount2 } = render(
+      <WhiteboardOverlay
+        open={true}
+        room={prep2Room}
+        tableId="table-1"
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("ai-topic-select")).toHaveValue(
+      "prep2-linear-systems"
+    );
+    unmount2();
+
+    render(
+      <WhiteboardOverlay
+        open={true}
+        room={prep3Room}
+        tableId="table-1"
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("ai-topic-select")).toHaveValue(
+      "prep3-quadratics-parabola"
     );
   });
 });

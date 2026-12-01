@@ -32,8 +32,8 @@ interface AuthGateFormProps {
 
 const COLOR_LABELS: Record<string, string> = {
   "#2563EB": "Cobalt Blue",
-  "#0D9488": "Physics Teal",
-  "#7C3AED": "Chemistry Iris",
+  "#0D9488": "Focus Teal",
+  "#7C3AED": "Studio Iris",
   "#0284C7": "Sky Slate",
   "#475569": "Graphite Slate",
 };
@@ -251,23 +251,29 @@ export function AuthGateForm({
 
   if (existingProfile) {
     return (
-      <Card className="border-slate-200 bg-white shadow-sm">
-        <CardHeader className="border-b border-slate-100 pb-4">
+      <Card className="studio-card rounded-2xl border-slate-200/80 bg-white">
+        <CardHeader className="border-b border-slate-100 px-6 pb-4 pt-6">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-lg text-slate-900">
+            <CardTitle className="text-lg font-semibold text-slate-900">
               Verified account active
             </CardTitle>
-            <Badge variant="secondary">Email verified</Badge>
+            <Badge
+              variant="secondary"
+              className="rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700"
+            >
+              Email verified
+            </Badge>
           </div>
-          <CardDescription>
-            Your verified session is active and ready for the STEM campus.
+          <CardDescription className="text-slate-600">
+            Your verified family session is active and ready for Middle School
+            study rooms and parent monitoring.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4 pt-5">
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+        <CardContent className="flex flex-col gap-4 px-6 pb-6 pt-5">
+          <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-3">
             <div className="flex items-center gap-3">
               <span
-                className="flex size-9 items-center justify-center rounded-full text-sm font-semibold text-white"
+                className="flex size-10 items-center justify-center rounded-full text-sm font-semibold text-white shadow-xs"
                 style={{ backgroundColor: existingProfile.avatarColor }}
               >
                 {existingProfile.displayName.charAt(0).toUpperCase()}
@@ -283,14 +289,14 @@ export function AuthGateForm({
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2.5 sm:flex-row">
             <Button
               size="lg"
-              className="flex-1"
+              className="h-10 flex-1 rounded-xl bg-indigo-600 text-white shadow-xs hover:bg-indigo-700"
               nativeButton={false}
               render={<Link href="/campus" />}
             >
-              <span>Enter campus</span>
+              <span>Enter study studio</span>
               <ArrowRight data-icon="inline-end" />
             </Button>
             <Button
@@ -299,6 +305,7 @@ export function AuthGateForm({
               size="lg"
               disabled={isSubmitting}
               onClick={handleSignOut}
+              className="h-10 rounded-xl border-slate-200/90"
             >
               <LogOut data-icon="inline-start" />
               <span>Sign out</span>
@@ -310,24 +317,27 @@ export function AuthGateForm({
   }
 
   return (
-    <Card className="border-slate-200 bg-white shadow-sm">
-      <CardHeader className="border-b border-slate-100 pb-4">
+    <Card className="studio-card rounded-2xl border-slate-200/80 bg-white">
+      <CardHeader className="border-b border-slate-100 px-6 pb-4 pt-6">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-lg text-slate-900">
+          <CardTitle className="text-lg font-semibold text-slate-900">
             Access EdMonitor
           </CardTitle>
-          <Badge variant="outline" className="gap-1 text-slate-700">
-            <MailCheck className="size-3.5 text-blue-600" />
+          <Badge
+            variant="outline"
+            className="gap-1 rounded-full border-indigo-200/80 bg-indigo-50/70 px-2.5 py-0.5 text-xs font-medium text-indigo-700"
+          >
+            <MailCheck className="size-3.5 text-indigo-600" />
             <span>Verified email required</span>
           </Badge>
         </div>
-        <CardDescription>
-          Sign in with your verified email or create an account and confirm your
-          inbox link to enter the campus.
+        <CardDescription className="text-slate-600">
+          Sign in with your verified parent or student email to open Middle
+          School study rooms, the Parent Portal, and the weekly time planner.
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="flex flex-col gap-4 pt-5">
+      <CardContent className="flex flex-col gap-4 px-6 pb-6 pt-5">
         <Tabs
           value={mode}
           onValueChange={(value) => {
@@ -336,11 +346,11 @@ export function AuthGateForm({
             setInfoMessage(null);
           }}
         >
-          <TabsList className="w-full">
-            <TabsTrigger value="signin" className="flex-1">
+          <TabsList className="w-full rounded-xl bg-slate-100/90 p-1">
+            <TabsTrigger value="signin" className="flex-1 rounded-lg">
               Sign in
             </TabsTrigger>
-            <TabsTrigger value="signup" className="flex-1">
+            <TabsTrigger value="signup" className="flex-1 rounded-lg">
               Create account
             </TabsTrigger>
           </TabsList>
@@ -423,7 +433,7 @@ export function AuthGateForm({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@university.edu"
+                  placeholder="parent@family.com"
                   autoComplete="email"
                   disabled={isSubmitting}
                   className="h-10 bg-white"
@@ -454,14 +464,14 @@ export function AuthGateForm({
               {errorMessage ? (
                 <p
                   role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  className="rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 text-sm text-rose-800"
                 >
                   {errorMessage}
                 </p>
               ) : null}
 
               {infoMessage ? (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-900">
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/90 px-3.5 py-2.5 text-sm text-indigo-900">
                   <p>{infoMessage}</p>
                 </div>
               ) : null}
@@ -473,6 +483,7 @@ export function AuthGateForm({
                   size="sm"
                   disabled={isResending}
                   onClick={handleResendVerification}
+                  className="rounded-xl"
                 >
                   <RefreshCw data-icon="inline-start" />
                   <span>
@@ -487,7 +498,7 @@ export function AuthGateForm({
                 type="submit"
                 size="lg"
                 disabled={isSubmitting}
-                className="h-10 w-full"
+                className="h-10.5 w-full rounded-xl bg-indigo-600 text-white shadow-xs hover:bg-indigo-700"
               >
                 <span>
                   {isSubmitting

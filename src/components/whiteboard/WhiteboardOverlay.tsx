@@ -10,6 +10,7 @@ import {
 } from "@/components/whiteboard/WhiteboardCanvas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useParentProfile } from "@/hooks/useParentProfile";
 import { getDefaultMathTopicForRoom } from "@/lib/ai/math-syllabus";
 import type { CampusRoomConfig } from "@/lib/campus-rooms";
 import type {
@@ -25,6 +26,7 @@ interface WhiteboardOverlayProps {
   room: CampusRoomConfig;
   tableId: string | null;
   onClose: () => void;
+  onConceptGapDiagnosed?: () => void;
 }
 
 type PendingAiAction =
@@ -37,12 +39,14 @@ export function WhiteboardOverlay({
   room,
   tableId,
   onClose,
+  onConceptGapDiagnosed,
 }: WhiteboardOverlayProps) {
+  const { profile: parentProfile } = useParentProfile();
   // Strictly solo local browser state (ZERO Supabase Broadcast events)
   const [strokes, setStrokes] = useState<WhiteboardStroke[]>([]);
   const [mode, setMode] = useState<WhiteboardAiMode>("generate");
   const [topicId, setTopicId] = useState<string>(() =>
-    getDefaultMathTopicForRoom(room.slug)
+    getDefaultMathTopicForRoom(room.slug, parentProfile.gradeLevel)
   );
   const [prompt, setPrompt] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -128,6 +132,11 @@ export function WhiteboardOverlay({
           topicId,
           prompt: trimmedPrompt || undefined,
           canvasPngBase64,
+          studentProfile: {
+            gradeLevel: parentProfile.gradeLevel,
+            focusStyle: parentProfile.focusStyle,
+            studentName: parentProfile.studentName,
+          },
         }),
       });
 
@@ -163,7 +172,16 @@ export function WhiteboardOverlay({
       setIsLoading(false);
       setLoadingPhase("idle");
     }
-  }, [isLoading, prompt, room.slug, tableId, topicId]);
+  }, [
+    isLoading,
+    parentProfile.focusStyle,
+    parentProfile.gradeLevel,
+    parentProfile.studentName,
+    prompt,
+    room.slug,
+    tableId,
+    topicId,
+  ]);
 
   const executeDiagnose = useCallback(async () => {
     if (isLoading) {
@@ -200,6 +218,11 @@ export function WhiteboardOverlay({
           tableId,
           topicId,
           prompt: trimmedPrompt,
+          studentProfile: {
+            gradeLevel: parentProfile.gradeLevel,
+            focusStyle: parentProfile.focusStyle,
+            studentName: parentProfile.studentName,
+          },
         }),
       });
 
@@ -231,7 +254,16 @@ export function WhiteboardOverlay({
       setIsLoading(false);
       setLoadingPhase("idle");
     }
-  }, [isLoading, prompt, room.slug, tableId, topicId]);
+  }, [
+    isLoading,
+    parentProfile.focusStyle,
+    parentProfile.gradeLevel,
+    parentProfile.studentName,
+    prompt,
+    room.slug,
+    tableId,
+    topicId,
+  ]);
 
   const executeExplainTopic = useCallback(
     async (withDiagnostics: boolean) => {
@@ -279,6 +311,11 @@ export function WhiteboardOverlay({
             tableId,
             topicId,
             prompt: trimmedPrompt,
+            studentProfile: {
+              gradeLevel: parentProfile.gradeLevel,
+              focusStyle: parentProfile.focusStyle,
+              studentName: parentProfile.studentName,
+            },
             ...(diagnosticAnswersPayload
               ? { diagnosticAnswers: diagnosticAnswersPayload }
               : {}),
@@ -304,6 +341,9 @@ export function WhiteboardOverlay({
         setActiveStepIndex(0);
         setShowAiOverlay(true);
         setDimSketch(true);
+        if (data.conceptGaps && data.conceptGaps.length > 0) {
+          onConceptGapDiagnosed?.();
+        }
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
           return;
@@ -323,6 +363,10 @@ export function WhiteboardOverlay({
       diagnosticAnswers,
       diagnosticCheck,
       isLoading,
+      onConceptGapDiagnosed,
+      parentProfile.focusStyle,
+      parentProfile.gradeLevel,
+      parentProfile.studentName,
       prompt,
       room.slug,
       tableId,
@@ -457,6 +501,7 @@ export function WhiteboardOverlay({
           mode={mode}
           topicId={topicId}
           prompt={prompt}
+          studentProfile={parentProfile}
           isLoading={isLoading}
           loadingPhase={loadingPhase}
           errorMessage={errorMessage}

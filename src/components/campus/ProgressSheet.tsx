@@ -146,6 +146,11 @@ export function ProgressSheet({
   const streakDays = progress?.currentStreakDays ?? fallbackStreakDays;
   const totalMinutes = progress?.totalFocusedMinutes ?? 0;
   const averageScore = progress?.averageFocusScorePct ?? 0;
+  const totalDistractions = progress
+    ? (progress.distractionBreakdown.cell_phone ?? 0) +
+      (progress.distractionBreakdown.face_absent ?? 0) +
+      (progress.distractionBreakdown.look_away ?? 0)
+    : 0;
 
   const subjectEntries = Object.entries(
     progress?.minutesBySubject ?? { math: 0, general: 0 }
@@ -209,35 +214,45 @@ export function ProgressSheet({
             </div>
           ) : null}
 
-          {/* Summary KPI cards */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Flame className="size-3.5 text-amber-600" />
-                <span>Streak</span>
+          {/* Scannable 4-Metric Stat Strip */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/40 p-3.5 shadow-2xs">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-800">
+                <Target className="size-3.5 text-emerald-600" />
+                <span>Focus Score</span>
               </div>
-              <p className="tabular-mono mt-1.5 text-lg font-semibold text-slate-900">
-                {streakDays}d
+              <p className="tabular-mono mt-1.5 text-xl font-semibold tracking-tight text-slate-900">
+                {isLoading && !progress ? "—" : `${averageScore}%`}
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Clock className="size-3.5 text-blue-600" />
-                <span>Focused</span>
+            <div className="rounded-2xl border border-indigo-200/70 bg-indigo-50/40 p-3.5 shadow-2xs">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-indigo-800">
+                <Clock className="size-3.5 text-indigo-600" />
+                <span>Focused Minutes</span>
               </div>
-              <p className="tabular-mono mt-1.5 text-lg font-semibold text-slate-900">
+              <p className="tabular-mono mt-1.5 text-xl font-semibold tracking-tight text-slate-900">
                 {isLoading && !progress ? "—" : `${totalMinutes}m`}
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <Target className="size-3.5 text-emerald-600" />
-                <span>Focus score</span>
+            <div className="rounded-2xl border border-amber-200/70 bg-amber-50/40 p-3.5 shadow-2xs">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-amber-800">
+                <Flame className="size-3.5 text-amber-500" />
+                <span>Streak</span>
               </div>
-              <p className="tabular-mono mt-1.5 text-lg font-semibold text-slate-900">
-                {isLoading && !progress ? "—" : `${averageScore}%`}
+              <p className="tabular-mono mt-1.5 text-xl font-semibold tracking-tight text-slate-900">
+                {streakDays}d
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 shadow-2xs">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <AlertCircle className="size-3.5 text-rose-500" />
+                <span>Distractions</span>
+              </div>
+              <p className="tabular-mono mt-1.5 text-xl font-semibold tracking-tight text-slate-900">
+                {isLoading && !progress ? "—" : totalDistractions}
               </p>
             </div>
           </div>

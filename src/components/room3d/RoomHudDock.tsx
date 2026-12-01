@@ -20,6 +20,7 @@ import { cn } from "cn";
 interface RoomHudDockProps {
   room: CampusRoomConfig;
   tableId: string | null;
+  peerTablesAllowed?: boolean;
   isLeaving: boolean;
   isMicOn: boolean;
   isCamOn: boolean;
@@ -39,6 +40,7 @@ interface RoomHudDockProps {
 export function RoomHudDock({
   room,
   tableId,
+  peerTablesAllowed = true,
   isLeaving,
   isMicOn,
   isCamOn,
@@ -55,6 +57,7 @@ export function RoomHudDock({
   onLeaveRoom,
 }: RoomHudDockProps) {
   const isSeated = Boolean(tableId);
+  const effectiveAllowAudioVideo = room.allowAudioVideo && peerTablesAllowed;
 
   const callDotClass =
     callStatus === "connected"
@@ -79,9 +82,9 @@ export function RoomHudDock({
   return (
     <div
       data-testid="room-hud-dock"
-      className="pointer-events-auto flex h-12 items-center gap-2 rounded-full border border-slate-200/85 bg-white/88 px-3 text-slate-800 shadow-lg backdrop-blur-md"
+      className="pointer-events-auto flex h-12 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-slate-200/80 bg-white/90 px-3 text-slate-800 shadow-lg backdrop-blur-md"
     >
-      {room.allowAudioVideo ? (
+      {effectiveAllowAudioVideo ? (
         <>
           {isSeated ? (
             <span
@@ -189,10 +192,14 @@ export function RoomHudDock({
           <Badge
             variant="outline"
             data-testid="dock-silent-badge"
-            className="gap-1.5 rounded-full border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+            className="gap-1.5 rounded-full border-teal-200/80 bg-teal-50/90 px-2.5 py-0.5 text-[11px] font-medium text-teal-800"
           >
             <VolumeX className="size-3" />
-            <span>{room.modeBadge}</span>
+            <span>
+              {room.allowAudioVideo && !peerTablesAllowed
+                ? "Solo Focus · Parent Control"
+                : room.modeBadge}
+            </span>
           </Badge>
 
           <div className="h-5 w-px bg-slate-200" aria-hidden="true" />
@@ -210,8 +217,8 @@ export function RoomHudDock({
         className={cn(
           "h-8 gap-1.5 rounded-full px-3 text-xs",
           isWhiteboardOpen
-            ? "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
-            : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"
+            ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+            : "border-slate-200 bg-slate-50 text-slate-800 hover:border-indigo-200 hover:bg-indigo-50/50"
         )}
       >
         <PenTool className="size-3.5" />

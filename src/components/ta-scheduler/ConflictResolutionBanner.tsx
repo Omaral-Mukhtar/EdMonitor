@@ -61,15 +61,15 @@ export function ConflictResolutionBanner({
   return (
     <div
       role="alert"
-      className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/90 p-3.5 text-sm text-red-950"
+      className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 p-4 text-sm text-rose-950"
     >
       <div className="flex items-start gap-2.5">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-600" />
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-rose-600" />
         <div className="flex flex-1 flex-col gap-1">
-          <p className="font-semibold text-red-900">
+          <p className="font-semibold text-rose-900">
             Slot Blocked ({count} {count === 1 ? "Conflict" : "Conflicts"} Found)
           </p>
-          <ul className="flex flex-col gap-1.5 text-xs text-red-900">
+          <ul className="flex flex-col gap-1.5 text-xs text-rose-900">
             {conflict.conflicts.map((item, idx) => (
               <li
                 key={`${item.dimension}-${item.bookingId}-${idx}`}
@@ -77,13 +77,13 @@ export function ConflictResolutionBanner({
               >
                 <Badge
                   variant="destructive"
-                  className="h-5 px-1.5 text-[11px] font-medium"
+                  className="h-5 rounded-full px-2 text-[11px] font-medium"
                 >
                   {DIMENSION_LABELS[item.dimension]}
                 </Badge>
                 <span className="font-medium">{item.courseCode}</span>
-                <span className="text-red-800">({item.topic})</span>
-                <span className="tabular-mono text-red-700">
+                <span className="text-rose-800">({item.topic})</span>
+                <span className="tabular-mono text-rose-700">
                   {formatTimeRange(item.startsAt, item.endsAt, campusTz)}
                 </span>
               </li>
@@ -93,9 +93,9 @@ export function ConflictResolutionBanner({
       </div>
 
       {conflict.suggestions.length > 0 ? (
-        <div className="flex flex-col gap-2 border-t border-red-200/80 pt-2.5">
+        <div className="flex flex-col gap-2 border-t border-rose-200/80 pt-3">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-800">
-            <CalendarCheck2 className="size-3.5 text-teal-700" />
+            <CalendarCheck2 className="size-3.5 text-emerald-600" />
             <span>Next conflict-free slots (click to apply):</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -106,7 +106,7 @@ export function ConflictResolutionBanner({
                 variant="outline"
                 size="sm"
                 onClick={() => onApplySuggestion(suggestion)}
-                className="tabular-mono h-7 border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-900"
+                className="tabular-mono h-7.5 rounded-xl border-emerald-200 bg-white px-2.5 text-xs font-medium text-slate-900 shadow-2xs hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-900"
               >
                 {formatSuggestionChip(suggestion, campusTz)}
               </Button>
@@ -114,7 +114,7 @@ export function ConflictResolutionBanner({
           </div>
         </div>
       ) : (
-        <p className="border-t border-red-200/80 pt-2 text-xs text-red-800">
+        <p className="border-t border-rose-200/80 pt-2 text-xs text-rose-800">
           No open 30-minute slots found in the next 7 days for this duration.
         </p>
       )}

@@ -41,6 +41,14 @@ const diagnosticAnswerInputSchema = z.object({
   studentAnswer: z.string().trim().min(1).max(300),
 });
 
+const studentProfileInputSchema = z
+  .object({
+    gradeLevel: z.enum(["prep_1", "prep_2", "prep_3"]).optional(),
+    focusStyle: z.enum(["standard_25", "adhd_15"]).optional(),
+    studentName: z.string().trim().max(40).optional(),
+  })
+  .optional();
+
 const whiteboardRequestSchema = z
   .object({
     mode: z.enum([
@@ -64,6 +72,7 @@ const whiteboardRequestSchema = z
       .optional(),
     canvasPngBase64: z.string().trim().optional(),
     diagnosticAnswers: z.array(diagnosticAnswerInputSchema).max(5).optional(),
+    studentProfile: studentProfileInputSchema,
   })
   .superRefine((data, ctx) => {
     if (data.subject !== "math") {
@@ -276,6 +285,7 @@ export async function POST(request: NextRequest) {
     prompt,
     canvasPngBase64,
     diagnosticAnswers,
+    studentProfile,
   } = parsed.data;
   const room = getCampusRoomBySlug(roomSlug);
   if (!room) {
@@ -325,6 +335,7 @@ export async function POST(request: NextRequest) {
   const ai = new GoogleGenAI({ apiKey });
   const systemInstruction = buildWhiteboardSystemInstruction(mode, topicId, {
     hasDiagnosticAnswers,
+    studentProfile,
   });
   const contents = buildWhiteboardUserParts({
     mode,

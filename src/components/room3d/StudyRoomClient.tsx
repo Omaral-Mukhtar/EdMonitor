@@ -1,19 +1,22 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  BellRing,
   MoreHorizontal,
+  ShieldCheck,
+  Smartphone,
   Users,
   Video,
-  VolumeX,
   X,
 } from "lucide-react";
 import { DistractionAlertBanner } from "@/components/room3d/DistractionAlertBanner";
 import { FocusStatusPill } from "@/components/room3d/FocusStatusPill";
 import { RoomHudDock } from "@/components/room3d/RoomHudDock";
+import { RoomLeaderboardCard } from "@/components/room3d/RoomLeaderboardCard";
 import { StudyRoomScene } from "@/components/room3d/StudyRoomScene";
 import {
   LiveKitTableCall,
@@ -25,17 +28,30 @@ import { WhiteboardOverlay } from "@/components/whiteboard/WhiteboardOverlay";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useFocusGuard } from "@/hooks/useFocusGuard";
+import { useParentProfile } from "@/hooks/useParentProfile";
 import { useRoomPresence } from "@/hooks/useRoomPresence";
 import { useSharedMedia } from "@/hooks/useSharedMedia";
 import { useTableBroadcast } from "@/hooks/useTableBroadcast";
 import { getCampusZoneById, type CampusRoomConfig } from "@/lib/campus-rooms";
 import {
+  awardStudentFocusXp,
+  DISTRACTION_REASON_LABELS,
+  formatDurationCompact,
+  formatTailoredBadge,
+  recordDistractionParentAlert,
+  recordSessionSummaryParentUpdate,
+  syncLiveSessionStatus,
+  type MonitorSessionStatus,
+} from "@/lib/parent-profile";
+import {
+  computeFocusScorePct,
   createInitialTimerState,
   getHaloFromTimerState,
   pauseFocusDistraction,
   visualStateToTimerPhase,
   type StudyTimerState,
 } from "@/lib/study-timer";
+import { createClient } from "@/lib/supabase/client";
 import {
   AVATAR_COLOR_PRESETS,
   type DistractionReason,
@@ -54,23 +70,37 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
   const zone = getCampusZoneById(room.subject);
   const accentHex = zone?.accentHex ?? "#2563EB";
 
+  const { profile: parentProfile, monitor } = useParentProfile(profile.id);
+  const effectiveAllowAudioVideo =
+    room.allowAudioVideo && parentProfile.peerTablesAllowed;
+  const studentDisplayName = parentProfile.studentName || profile.displayName;
+
   const [avatarColor, setAvatarColor] = useState(profile.avatarColor);
-  const [timerState, setTimerState] = useState<StudyTimerState>(() =>
-    createInitialTimerState("pomodoro")
+  const [rawTimerState, setTimerState] = useState<StudyTimerState>(() =>
+    createInitialTimerState("pomodoro", parentProfile.sprintMinutes * 60)
   );
+  // Derive parent-tailored sprint duration (15m ADHD vs 25m Standard) cleanly when idle
+  const targetSprintSeconds = parentProfile.sprintMinutes * 60;
+  const timerState: StudyTimerState =
+    rawTimerState.visualState === "idle" &&
+    rawTimerState.technique === "pomodoro" &&
+    rawTimerState.customFocusSeconds !== targetSprintSeconds
+      ? createInitialTimerState("pomodoro", targetSprintSeconds)
+      : rawTimerState;
   const [syncedWithTable, setSyncedWithTable] = useState(false);
   const [distractionCount, setDistractionCount] = useState(0);
   const [distractionBanner, setDistractionBanner] = useState<{
     visible: boolean;
     reason: DistractionReason | null;
   }>({ visible: false, reason: null });
+  const [parentAlertToast, setParentAlertToast] = useState<string | null>(null);
 
   const [toastDismissed, setToastDismissed] = useState(false);
   const [roomMenuOpen, setRoomMenuOpen] = useState(false);
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
 
-  // Topic A/V table call & chat state (strictly unused in General Study silent rooms)
+  // Topic A/V table call & chat state (strictly unused in Silent rooms or Solo Focus Mode)
   const [isMicOn, setIsMicOn] = useState(false);
   const [isCamOn, setIsCamOn] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -85,6 +115,76 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
   const timerSyncListenerRef = useRef<
     ((payload: TimerSyncPayload) => void) | null
   >(null);
+  const timerStateRef = useRef(timerState);
+  const distractionCountRef = useRef(distractionCount);
+  const parentProfileRef = useRef(parentProfile);
+
+  useEffect(() => {
+    timerStateRef.current = timerState;
+    distractionCountRef.current = distractionCount;
+    parentProfileRef.current = parentProfile;
+  }, [distractionCount, parentProfile, timerState]);
+
+  // Broadcast monitor state over Supabase Realtime when available (best-effort)
+  const relayMonitorRealtime = useCallback(
+    (nextMonitor: ReturnType<typeof syncLiveSessionStatus>) => {
+      try {
+        const supabase = createClient();
+        const ch = supabase.channel(`parent-monitor:${profile.id}`);
+        void ch.send({
+          type: "broadcast",
+          event: "monitor:update",
+          payload: nextMonitor,
+        });
+      } catch {
+        // Non-blocking; localStorage + BroadcastChannel already synced synchronously
+      }
+    },
+    [profile.id]
+  );
+
+  // Sync live session status & focused seconds to Parent Live Monitor
+  const lastSyncBucketRef = useRef<string>("");
+  useEffect(() => {
+    const monitorStatus: MonitorSessionStatus =
+      timerState.visualState === "focus"
+        ? "focusing"
+        : timerState.visualState === "paused_distraction"
+          ? "paused_distraction"
+          : timerState.visualState === "paused_manual"
+            ? "paused_manual"
+            : "idle";
+
+    const bucket = `${monitorStatus}:${Math.floor(timerState.focusedSeconds / 2)}`;
+    if (bucket === lastSyncBucketRef.current) {
+      return;
+    }
+    lastSyncBucketRef.current = bucket;
+
+    if (
+      monitorStatus === "focusing" ||
+      monitorStatus === "paused_manual" ||
+      (monitorStatus === "idle" && timerState.focusedSeconds === 0)
+    ) {
+      const score =
+        timerState.focusedSeconds > 0
+          ? computeFocusScorePct(timerState.focusedSeconds, distractionCount)
+          : undefined;
+      syncLiveSessionStatus({
+        profile: parentProfile,
+        status: monitorStatus,
+        roomName: room.name,
+        sessionFocusedSeconds: timerState.focusedSeconds,
+        focusScorePct: score,
+      });
+    }
+  }, [
+    distractionCount,
+    parentProfile,
+    room.name,
+    timerState.focusedSeconds,
+    timerState.visualState,
+  ]);
 
   const registerFinishHandler = useCallback(
     (handler: (() => Promise<void>) | null) => {
@@ -129,15 +229,45 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
     releaseClonedVideoTrack,
     stopAllMedia,
   } = useSharedMedia({
-    allowAudioVideo: room.allowAudioVideo,
-    autoStart: true,
+    allowAudioVideo: effectiveAllowAudioVideo,
+    autoStart: parentProfile.cvFocusGuardOptIn,
   });
 
   const handleDistractionTriggered = useCallback(
     (reason: DistractionReason, durationMs: number) => {
+      const snapshotTimer = timerStateRef.current;
+      const nextDistractionTotal = distractionCountRef.current + 1;
+      const activeParentProfile = parentProfileRef.current;
+
       setTimerState((prev) => pauseFocusDistraction(prev));
-      setDistractionCount((prev) => prev + 1);
+      setDistractionCount(nextDistractionTotal);
       setDistractionBanner({ visible: true, reason });
+
+      const sessionFocusedSeconds = snapshotTimer.focusedSeconds;
+      const focusScorePct =
+        sessionFocusedSeconds > 0
+          ? computeFocusScorePct(sessionFocusedSeconds, nextDistractionTotal)
+          : Math.max(60, 100 - nextDistractionTotal * 8);
+
+      const { monitor: updatedMonitor, event, alertSentToParent } =
+        recordDistractionParentAlert({
+          profile: activeParentProfile,
+          reason,
+          roomName: room.name,
+          sessionFocusedSeconds,
+          focusScorePct,
+        });
+
+      relayMonitorRealtime(updatedMonitor);
+
+      if (alertSentToParent) {
+        const reasonLabel = DISTRACTION_REASON_LABELS[reason];
+        setParentAlertToast(
+          `Parent notified: Timer paused (${reasonLabel}) · Studied ${formatDurationCompact(
+            event.totalFocusedTodaySeconds
+          )} today`
+        );
+      }
 
       const sessionId = activeSessionIdRef.current;
       if (sessionId) {
@@ -152,14 +282,36 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
         }).catch(() => undefined);
       }
     },
-    []
+    [relayMonitorRealtime, room.name]
   );
+
+  const handleSessionCompleted = useCallback(
+    (info: {
+      focusedSeconds: number;
+      focusScorePct: number;
+      completedSprint: boolean;
+    }) => {
+      const { monitor: updatedMonitor } = recordSessionSummaryParentUpdate({
+        profile: parentProfileRef.current,
+        roomName: room.name,
+        sessionFocusedSeconds: info.focusedSeconds,
+        focusScorePct: info.focusScorePct,
+        completedSprint: info.completedSprint,
+      });
+      relayMonitorRealtime(updatedMonitor);
+    },
+    [relayMonitorRealtime, room.name]
+  );
+
+  const handleWhiteboardGapFixed = useCallback(() => {
+    awardStudentFocusXp(parentProfileRef.current, 15);
+  }, []);
 
   const focusGuard = useFocusGuard({
     cameraStatus,
     getVideoElement,
     timerPhase,
-    enabled: !isLeaving,
+    enabled: !isLeaving && parentProfile.cvFocusGuardOptIn,
     onDistractionTriggered: handleDistractionTriggered,
   });
 
@@ -172,7 +324,7 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
   const presence = useRoomPresence({
     roomSlug: room.slug,
     userId: profile.id,
-    displayName: profile.displayName,
+    displayName: studentDisplayName,
     isGuest: profile.isGuest,
     avatarColor,
     technique: timerState.technique,
@@ -188,10 +340,10 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
   const tableBroadcast = useTableBroadcast({
     roomSlug: room.slug,
     tableId: activeTableId,
-    allowAudioVideo: room.allowAudioVideo,
+    allowAudioVideo: effectiveAllowAudioVideo,
     enableTimerSync: effectiveSyncedWithTable,
     userId: profile.id,
-    displayName: profile.displayName,
+    displayName: studentDisplayName,
     avatarColor,
     onTimerSync: useCallback((payload: TimerSyncPayload) => {
       timerSyncListenerRef.current?.(payload);
@@ -257,6 +409,17 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
     setIsLeaving(true);
     stopAllMedia();
     try {
+      if (timerStateRef.current.focusedSeconds > 0) {
+        const score = computeFocusScorePct(
+          timerStateRef.current.focusedSeconds,
+          distractionCountRef.current
+        );
+        handleSessionCompleted({
+          focusedSeconds: timerStateRef.current.focusedSeconds,
+          focusScorePct: score,
+          completedSprint: false,
+        });
+      }
       if (finishSessionHandlerRef.current) {
         await finishSessionHandlerRef.current();
       }
@@ -293,15 +456,22 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
         : "Halo: Break / Paused";
 
   const unreadChatCount =
-    room.allowAudioVideo && activeTableId && !isChatOpen
+    effectiveAllowAudioVideo && activeTableId && !isChatOpen
       ? Math.max(0, tableBroadcast.messages.length - seenMessageCount)
       : 0;
 
   const isTopicTableCallActive =
-    room.allowAudioVideo && Boolean(activeTableId) && !isLeaving;
+    effectiveAllowAudioVideo && Boolean(activeTableId) && !isLeaving;
 
   const showDistractionBanner =
     distractionBanner.visible && timerState.visualState === "paused_distraction";
+
+  const liveFocusScorePct =
+    timerState.focusedSeconds > 0
+      ? computeFocusScorePct(timerState.focusedSeconds, distractionCount)
+      : monitor.focusScorePct;
+
+  const tailoredBadge = formatTailoredBadge(parentProfile);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#EFEAE2]">
@@ -342,7 +512,7 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
       <div className="pointer-events-none fixed inset-0 z-20">
         {/* Top-Left Compact Frosted Pill + Dropdown + CV Status Pill */}
         <div className="pointer-events-none fixed top-4 left-4 z-20 flex flex-col items-start">
-          <div className="pointer-events-auto flex h-11 items-center gap-2 rounded-full border border-slate-200/85 bg-white/88 px-3 text-slate-800 shadow-lg backdrop-blur-md">
+          <div className="pointer-events-auto flex h-11 items-center gap-2 rounded-full border border-slate-200/80 bg-white/90 px-3 text-slate-800 shadow-lg backdrop-blur-md">
             <Link
               href="/campus"
               onClick={(event) => {
@@ -352,7 +522,7 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
               className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
               <ArrowLeft className="size-3.5" />
-              <span>Campus</span>
+              <span>Rooms</span>
             </Link>
 
             <span className="text-slate-300" aria-hidden="true">
@@ -366,23 +536,16 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
               {room.name}
             </span>
 
-            <Badge
-              variant="outline"
-              data-testid="room-mode-badge"
-              className={cn(
-                "hidden gap-1 rounded-full px-2 py-0 text-[11px] font-medium sm:inline-flex",
-                room.allowAudioVideo
-                  ? "border-blue-200 bg-blue-50 text-blue-700"
-                  : "border-slate-200 bg-slate-100 text-slate-700"
-              )}
-            >
-              {room.allowAudioVideo ? (
+            {effectiveAllowAudioVideo ? (
+              <Badge
+                variant="outline"
+                data-testid="room-mode-badge"
+                className="hidden gap-1 rounded-full border-indigo-200/80 bg-indigo-50/90 px-2 py-0 text-[11px] font-medium text-indigo-700 sm:inline-flex"
+              >
                 <Video className="size-3" />
-              ) : (
-                <VolumeX className="size-3" />
-              )}
-              <span>{room.modeBadge}</span>
-            </Badge>
+                <span>{room.modeBadge}</span>
+              </Badge>
+            ) : null}
 
             <span className="tabular-mono rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
               {presence.members.length}/{room.capacity}
@@ -402,26 +565,44 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
             </Button>
           </div>
 
-          <FocusStatusPill
-            cvStatus={focusGuard.cvStatus}
-            halo={halo}
-            isBreakMode={timerState.visualState === "break"}
-            distractionReason={
-              distractionBanner.visible
-                ? distractionBanner.reason
-                : focusGuard.lastReason
-            }
-            cameraError={cameraErrorMessage}
-            cvError={focusGuard.cvErrorMessage}
-            onRetryCamera={() => {
-              void requestCamera();
-            }}
-          />
+          <div className="pointer-events-auto mt-2 flex flex-wrap items-center gap-2">
+            <FocusStatusPill
+              cvStatus={
+                parentProfile.cvFocusGuardOptIn
+                  ? focusGuard.cvStatus
+                  : "camera_off"
+              }
+              halo={halo}
+              isBreakMode={timerState.visualState === "break"}
+              distractionReason={
+                distractionBanner.visible
+                  ? distractionBanner.reason
+                  : focusGuard.lastReason
+              }
+              cameraError={
+                parentProfile.cvFocusGuardOptIn
+                  ? cameraErrorMessage
+                  : "Opted out in Parent Portal"
+              }
+              cvError={focusGuard.cvErrorMessage}
+              onRetryCamera={() => {
+                void requestCamera();
+              }}
+            />
+            <Link
+              href="/parent-profile"
+              data-testid="room-tailored-badge"
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-200/90 bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-indigo-800 shadow-md backdrop-blur-md hover:bg-indigo-50"
+            >
+              <ShieldCheck className="size-3.5 text-indigo-600" />
+              <span>{tailoredBadge}</span>
+            </Link>
+          </div>
 
           {roomMenuOpen ? (
             <div
               data-testid="room-options-popover"
-              className="pointer-events-auto mt-2 flex w-64 flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 text-xs text-slate-800 shadow-xl backdrop-blur-md"
+              className="pointer-events-auto mt-2 flex w-68 flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 text-xs text-slate-800 shadow-xl backdrop-blur-md"
             >
               <div className="flex items-center justify-between gap-2">
                 <div
@@ -468,12 +649,30 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
                   })}
                 </div>
               </div>
+
+              {/* Clean Live Demo Helper for Phone Pause -> Parent Alert Verification */}
+              <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-2.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  data-testid="demo-trigger-phone-pause"
+                  onClick={() => {
+                    setRoomMenuOpen(false);
+                    handleDistractionTriggered("cell_phone", 3200);
+                  }}
+                  className="h-7.5 w-full justify-center gap-1.5 rounded-lg border-red-200 bg-red-50/70 text-[11px] font-semibold text-red-800 hover:bg-red-100"
+                >
+                  <Smartphone className="size-3.5 text-red-600" />
+                  <span>Demo: Trigger Phone Pause Alert</span>
+                </Button>
+              </div>
             </div>
           ) : null}
         </div>
 
-        {/* Top-Center Transient Distraction Alert Banner */}
-        <div className="pointer-events-none fixed top-4 left-1/2 z-30 -translate-x-1/2">
+        {/* Top-Center Transient Distraction Alert Banner + Dismissible Parent Alert Sent Toast */}
+        <div className="pointer-events-none fixed top-4 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2">
           <DistractionAlertBanner
             reason={distractionBanner.reason}
             visible={showDistractionBanner}
@@ -485,6 +684,28 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
               setDistractionBanner((prev) => ({ ...prev, visible: false }))
             }
           />
+
+          {parentAlertToast ? (
+            <div
+              role="status"
+              data-testid="parent-alert-sent-toast"
+              className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-indigo-200 bg-indigo-50/95 px-4 py-2 text-xs font-medium text-indigo-950 shadow-lg backdrop-blur-md"
+            >
+              <BellRing className="size-3.5 shrink-0 text-indigo-600" />
+              <span>{parentAlertToast}</span>
+              <span className="hidden rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 sm:inline">
+                0 frames
+              </span>
+              <button
+                type="button"
+                aria-label="Dismiss parent alert notification"
+                onClick={() => setParentAlertToast(null)}
+                className="rounded-full p-0.5 text-indigo-500 hover:bg-indigo-100 hover:text-indigo-900"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {/* First-Visitor Empty Room Toast (cleanly above bottom dock) */}
@@ -492,11 +713,11 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
           <div
             data-testid="empty-room-toast"
             role="status"
-            className="pointer-events-auto fixed bottom-20 left-1/2 z-30 flex max-w-md -translate-x-1/2 items-center gap-3 rounded-full border border-slate-200/90 bg-white/92 px-4 py-2 text-xs text-slate-700 shadow-lg backdrop-blur-md"
+            className="pointer-events-auto fixed bottom-[5.25rem] left-1/2 z-30 flex max-w-md -translate-x-1/2 items-center gap-3 rounded-full border border-slate-200/80 bg-white/90 px-4 py-2 text-xs text-slate-700 shadow-lg backdrop-blur-md"
           >
             <span>
-              You&apos;re the first one here — pick any table to start a focus
-              block or share the room link.
+              Pick any chair to start a {parentProfile.sprintMinutes}m focus
+              sprint or open the Prep 1–3 Math AI whiteboard.
             </span>
             <button
               type="button"
@@ -524,6 +745,7 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
             timerState={timerState}
             syncedWithTable={effectiveSyncedWithTable}
             distractionCount={distractionCount}
+            sprintMinutes={parentProfile.sprintMinutes}
             onResetDistractionCount={handleResetDistractionCount}
             onActiveSessionChange={handleActiveSessionChange}
             onSendTimerSync={tableBroadcast.sendTimerSync}
@@ -532,15 +754,27 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
             onStateChange={setTimerState}
             onSyncedWithTableChange={setSyncedWithTable}
             registerFinishHandler={registerFinishHandler}
+            onSessionCompleted={handleSessionCompleted}
           />
         </div>
 
-        {/* Topic A/V LiveKit Table Call + Slide-Over Chat Sheet (hidden in Silent rooms) */}
+        {/* Bottom-Left Collapsible Study Room Focus Leaderboard */}
+        <RoomLeaderboardCard
+          parentProfile={parentProfile}
+          monitor={monitor}
+          selfUserId={profile.id}
+          selfStreakDays={profile.currentStreakDays}
+          liveSessionFocusedSeconds={timerState.focusedSeconds}
+          liveFocusScorePct={liveFocusScorePct}
+          remoteMembers={presence.remoteMembers}
+        />
+
+        {/* Topic A/V LiveKit Table Call + Slide-Over Chat Sheet (hidden in Silent rooms or Solo Mode) */}
         {isTopicTableCallActive && activeTableId ? (
           <LiveKitTableCall
             roomSlug={room.slug}
             tableId={activeTableId}
-            allowAudioVideo={room.allowAudioVideo}
+            allowAudioVideo={effectiveAllowAudioVideo}
             isMicOn={isMicOn}
             isCamOn={isCamOn}
             cloneVideoTrackForCall={cloneVideoTrackForCall}
@@ -576,6 +810,7 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
           <RoomHudDock
             room={room}
             tableId={activeTableId}
+            peerTablesAllowed={parentProfile.peerTablesAllowed}
             isLeaving={isLeaving}
             isMicOn={isMicOn}
             isCamOn={isCamOn}
@@ -604,6 +839,7 @@ export function StudyRoomClient({ room, profile }: StudyRoomClientProps) {
           room={room}
           tableId={activeTableId}
           onClose={() => setIsWhiteboardOpen(false)}
+          onConceptGapDiagnosed={handleWhiteboardGapFixed}
         />
       ) : null}
     </div>

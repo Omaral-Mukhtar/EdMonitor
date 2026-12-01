@@ -18,9 +18,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CampusRoomConfig } from "@/lib/campus-rooms";
 import {
   MATH_SYLLABUS_TOPICS,
+  MIDDLE_SCHOOL_DEMO_PRESETS,
   getMathSyllabusTopic,
 } from "@/lib/ai/math-syllabus";
 import { MAX_WHITEBOARD_PROMPT_CHARS } from "@/lib/ai/prompts";
+import {
+  GRADE_LEVEL_META,
+  type ParentStudentProfile,
+} from "@/lib/parent-profile";
 import type {
   DiagnosticCheckResponse,
   WhiteboardAiMode,
@@ -33,6 +38,7 @@ interface AiEnhancerPanelProps {
   mode: WhiteboardAiMode;
   topicId: string;
   prompt: string;
+  studentProfile?: ParentStudentProfile;
   isLoading: boolean;
   loadingPhase?: "idle" | "diagnose" | "explain";
   errorMessage: string | null;
@@ -193,7 +199,7 @@ function DiagnosticCheckSection({
           disabled={!allAnswered || isLoading}
           onClick={onAnalyzeGaps}
           data-testid="ai-analyze-gaps-button"
-          className="h-8 w-full gap-1.5 bg-blue-600 text-xs text-white hover:bg-blue-700"
+          className="h-8.5 w-full gap-1.5 rounded-xl bg-indigo-600 text-xs font-medium text-white shadow-2xs hover:bg-indigo-700"
         >
           <Sparkles className="size-3.5" />
           <span>Analyze Gaps &amp; Plot</span>
@@ -220,6 +226,7 @@ export function AiEnhancerPanel({
   mode,
   topicId,
   prompt,
+  studentProfile,
   isLoading,
   loadingPhase = "idle",
   errorMessage,
@@ -259,10 +266,16 @@ export function AiEnhancerPanel({
             className="gap-1.5 rounded-full border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700"
           >
             <ShieldCheck className="size-3.5" />
-            <span>Math Syllabus Guard Active</span>
+            <span>Prep 1–3 Math Guard Active</span>
           </Badge>
           <span className="text-[11px] font-medium text-slate-500">
-            Math topics only
+            {studentProfile
+              ? `${GRADE_LEVEL_META[studentProfile.gradeLevel].shortLabel} · ${
+                  studentProfile.focusStyle === "adhd_15"
+                    ? "Gentle Mode"
+                    : "Standard"
+                }`
+              : "Math topics only"}
           </span>
         </div>
 
@@ -309,12 +322,46 @@ export function AiEnhancerPanel({
 
       {/* Topic Selector, Prompt & Action Controls */}
       <div className="flex flex-col gap-2.5 border-b border-slate-200 bg-white/80 px-4 py-3">
+        {/* 3 Ready-to-Demo Prep 1-3 Presets */}
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-medium text-slate-500">
+            Middle School Quick Presets (Prep 1–3)
+          </span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {MIDDLE_SCHOOL_DEMO_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                data-testid={preset.id}
+                onClick={() => {
+                  onModeChange("generate");
+                  onTopicChange(preset.topicId);
+                  onPromptChange(preset.prompt);
+                }}
+                className={cn(
+                  "flex flex-col items-start rounded-lg border px-2 py-1 text-left transition-colors",
+                  activeTopic.id === preset.topicId
+                    ? "border-indigo-300 bg-indigo-50/80 text-indigo-900"
+                    : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-indigo-200 hover:bg-indigo-50/40"
+                )}
+              >
+                <span className="text-[10px] font-semibold text-indigo-700">
+                  {preset.badge}
+                </span>
+                <span className="w-full truncate font-mono text-[10px]">
+                  {preset.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-col gap-1">
           <label
             htmlFor="math-syllabus-topic"
             className="text-xs font-medium text-slate-700"
           >
-            Syllabus Topic
+            Syllabus Topic (Middle School)
           </label>
           <select
             id="math-syllabus-topic"
@@ -353,8 +400,8 @@ export function AiEnhancerPanel({
             onChange={(e) => onPromptChange(e.target.value)}
             placeholder={
               mode === "enhance"
-                ? "e.g. Check my dx area integral setup between y = 2x and y = x^2"
-                : `e.g. ${activeTopic.examplePrompts[0] ?? "Find the area enclosed by y = x^2 and y = 2x"}`
+                ? "e.g. Check my parabola vertex and roots for y = x^2 - 4"
+                : `e.g. ${activeTopic.examplePrompts[0] ?? "Find the vertex and roots of y = x^2 - 4"}`
             }
             data-testid="ai-prompt-input"
             className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
@@ -390,7 +437,7 @@ export function AiEnhancerPanel({
               }
               onClick={onSubmit}
               data-testid="ai-submit-button"
-              className="h-8 flex-1 gap-1.5 bg-blue-600 text-xs text-white hover:bg-blue-700"
+              className="h-8.5 flex-1 gap-1.5 rounded-xl bg-indigo-600 text-xs font-medium text-white shadow-2xs hover:bg-indigo-700"
             >
               <Sparkles className="size-3.5" />
               <span>
@@ -546,7 +593,10 @@ export function AiEnhancerPanel({
           </div>
         ) : null}
 
-        {!isLoading && !showDiagnostics && activeStep?.flaggedMistake ? (
+        {!isLoading &&
+        !showDiagnostics &&
+        mode === "enhance" &&
+        activeStep?.flaggedMistake ? (
           <div
             data-testid="ai-flagged-mistake"
             className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
@@ -566,7 +616,7 @@ export function AiEnhancerPanel({
                 Math Steps ({activeStepIndex + 1} of {steps.length})
               </span>
               {activeStep?.plotSpec ? (
-                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
                   Cartesian Plot
                 </span>
               ) : null}
@@ -584,15 +634,15 @@ export function AiEnhancerPanel({
                     className={cn(
                       "flex flex-col gap-1 rounded-xl border p-3 text-left transition-colors",
                       isActive
-                        ? "border-blue-500 bg-white shadow-sm ring-1 ring-blue-500/20"
-                        : "border-slate-200 bg-white/70 hover:border-slate-300 hover:bg-white"
+                        ? "border-indigo-500 bg-white shadow-sm ring-1 ring-indigo-500/20"
+                        : "border-slate-200/80 bg-white/80 hover:border-slate-300 hover:bg-white"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-slate-900">
                         {index + 1}. {step.title}
                       </span>
-                      {step.flaggedMistake ? (
+                      {mode === "enhance" && step.flaggedMistake ? (
                         <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
                       ) : null}
                     </div>

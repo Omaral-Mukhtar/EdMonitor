@@ -209,7 +209,7 @@ export function WeeklyTimetableGrid({
   }, []);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <div className="studio-card overflow-hidden rounded-2xl">
       <div className="overflow-x-auto">
         <div className="min-w-[820px]">
           {/* Day Headers */}

@@ -34,12 +34,12 @@
 
 ## 4. Ordered Implementation Checklist
 
-- [ ] Run full Vitest test suite (`npm test`) and verify 100% pass rate with zero skipped assertions.
-- [ ] Run `npx tsc --noEmit && npm run lint && npm run build` and inspect Next.js build output:
+- [x] Run full Vitest test suite (`npm test`) and verify 100% pass rate with zero skipped assertions.
+- [x] Run `npx tsc --noEmit && npm run lint && npm run build` and inspect Next.js build output:
   - Confirm `/ta-scheduler` client chunks contain zero `three`, `@react-three/*`, `@tensorflow/*`, `@mediapipe/*`, or `@livekit/*` modules.
   - Confirm no server-only env vars (`GEMINI_API_KEY`, `LIVEKIT_API_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`) appear in `.next/static/`.
-- [ ] Audit Supabase RLS policies and Postgres constraints (`profiles`, `study_sessions` including `general` + `math`, `distraction_logs`, `ta_bookings` 3-way `btree_gist` constraints).
-- [ ] Run end-to-end QA walkthrough across all 5 core user flows:
+- [x] Audit Supabase RLS policies and Postgres constraints (`profiles`, `study_sessions` including `general` + `math`, `distraction_logs`, `ta_bookings` 3-way `btree_gist` constraints).
+- [x] Run end-to-end QA walkthrough across all 5 core user flows:
   1. Verified email sign-in -> `/campus` 2-Wing Campus Map (`General Study Silent` + `Math Topic A/V`, live `campus:lobby` Presence counts) -> Progress Sheet (`math` & `general` minutes).
   2. `/campus/[roomSlug]` procedural 3D room (Math & General props) -> walk/sit -> study timers + `timer:sync` -> session end & streak update.
   3. **Topic A/V vs Silent Room split + CV Focus Guard**:
@@ -47,17 +47,17 @@
      - In `general-quiet-hall` (`allowAudioVideo: false`): LiveKit & Table Chat UI hidden, zero `track.clone()` calls, `POST /api/livekit/token` returns `403 FORBIDDEN`, and CV focus guard still operates normally.
   4. **Solo Whiteboard + Math AI & Plotter**: `1200 × 800` solo local canvas + R3F `frameloop="never"` pause + Math-only Gemini `enhance` & `generate` (`GEMINI_MODEL=gemini-3.8-flash`) + `math-syllabus.ts` enforcement + deterministic `MathPlotSpec` plots (`y = f(x)`, `x = g(y)`, asymptote breaks, crossing `shadedRegions[]`, `dx`/`dy` slices, auto-dim canvas toggle) + double `isomorphic-dompurify` SVG sanitization + zero `whiteboard:*` Broadcast events.
   5. Standalone `/ta-scheduler` -> 1-click TA/Student toggle -> 3-way `409 Conflict` blocking + 1-click suggested slot booking + cancellation.
-- [ ] Fix any defects discovered during QA and re-run the full verification gate after the final edit.
-- [ ] Update `sprints/README.md` status once user confirms sign-off.
+- [x] Fix any defects discovered during QA and re-run the full verification gate after the final edit.
+- [x] Update `sprints/README.md` status once user confirms sign-off.
 
 ---
 
 ## 5. Success Criteria (Pass / Fail)
 
-- [ ] Every requirement in `docs/REQUIREMENTS.md` (§1–§7) passes end-to-end in the running application.
-- [ ] Zero XSS execution on AI/plotted SVG or chat messages; zero unsafe `mathjs` expression evaluation; `POST /api/livekit/token` blocks silent rooms (`403`); zero server secrets in client bundles; RLS prevents cross-user `study_sessions` / `distraction_logs` reads or writes.
-- [ ] `/ta-scheduler` ships zero WebGL/CV client bundles; `/campus/[roomSlug]` loads CV assets strictly from `/models/*`, pauses R3F on solo whiteboard open, and turns off the webcam LED on room exit.
-- [ ] `npm test`, `npx tsc --noEmit`, `npm run lint`, and `npm run build` all pass cleanly with zero warnings/errors blocking production deployment.
+- [x] Every requirement in `docs/REQUIREMENTS.md` (§1–§7) passes end-to-end in the running application.
+- [x] Zero XSS execution on AI/plotted SVG or chat messages; zero unsafe `mathjs` expression evaluation; `POST /api/livekit/token` blocks silent rooms (`403`); zero server secrets in client bundles; RLS prevents cross-user `study_sessions` / `distraction_logs` reads or writes.
+- [x] `/ta-scheduler` ships zero WebGL/CV client bundles; `/campus/[roomSlug]` loads CV assets strictly from `/models/*`, pauses R3F on solo whiteboard open, and turns off the webcam LED on room exit.
+- [x] `npm test`, `npx tsc --noEmit`, `npm run lint`, and `npm run build` all pass cleanly with zero warnings/errors blocking production deployment.
 
 ---
 

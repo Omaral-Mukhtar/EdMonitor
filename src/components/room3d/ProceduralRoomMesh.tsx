@@ -262,47 +262,67 @@ const BOOK_SPINE_COLORS = [
   "#2563EB",
   "#0D9488",
   "#D97706",
-  "#475569",
-  "#9F1239",
-  "#15803D",
+  "#E11D48",
+  "#4F46E5",
+  "#16A34A",
+  "#0284C7",
   "#CA8A04",
-  "#6366F1",
 ] as const;
 
 function WoodenBookshelf() {
+  const shelfFloors = [0.1, 0.72, 1.34];
+
   return (
     <group position={[4.15, 0, -ROOM_FLOOR_DEPTH / 2 + 0.28]}>
-      {/* Outer oak cabinet */}
-      <mesh position={[0, 1.05, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.0, 2.1, 0.44]} />
+      {/* Back panel */}
+      <mesh position={[0, 1.05, -0.18]} castShadow receiveShadow>
+        <boxGeometry args={[2.0, 2.1, 0.06]} />
+        <meshStandardMaterial color="#8F6B46" roughness={0.82} />
+      </mesh>
+      {/* Left & right side uprights */}
+      <mesh position={[-0.96, 1.05, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.08, 2.1, 0.42]} />
         <meshStandardMaterial color="#C69F73" roughness={0.72} />
       </mesh>
-      {/* 3 Shelf recesses */}
-      {[0.48, 1.04, 1.6].map((shelfY, rowIdx) => (
-        <group key={shelfY} position={[0, shelfY, 0.04]}>
-          <mesh>
-            <boxGeometry args={[1.82, 0.42, 0.38]} />
-            <meshStandardMaterial color="#5C4430" roughness={0.85} />
-          </mesh>
-          {/* Colorful book spines */}
-          {Array.from({ length: 7 }, (_, bookIdx) => {
-            const bx = -0.74 + bookIdx * 0.21;
-            const height = 0.28 + ((rowIdx + bookIdx) % 3) * 0.035;
+      <mesh position={[0.96, 1.05, 0]} castShadow receiveShadow>
+        <boxGeometry args={[0.08, 2.1, 0.42]} />
+        <meshStandardMaterial color="#C69F73" roughness={0.72} />
+      </mesh>
+      {/* Horizontal oak shelf planks (bottom, 2 inner shelves, top) */}
+      {[0.06, 0.68, 1.3, 1.92, 2.07].map((plankY) => (
+        <mesh key={plankY} position={[0, plankY, 0]} castShadow receiveShadow>
+          <boxGeometry args={[1.92, 0.06, 0.42]} />
+          <meshStandardMaterial color="#C69F73" roughness={0.72} />
+        </mesh>
+      ))}
+      {/* Colorful textbook spines clearly protruding in front of the oak backing */}
+      {shelfFloors.map((floorY, rowIdx) => (
+        <group key={floorY} position={[0, floorY, 0]}>
+          {Array.from({ length: 8 }, (_, bookIdx) => {
+            const bx = -0.76 + bookIdx * 0.215;
+            const height = 0.34 + ((rowIdx * 2 + bookIdx) % 3) * 0.055;
+            const width = 0.145 + (bookIdx % 2) * 0.02;
             const color =
               BOOK_SPINE_COLORS[
-                (rowIdx * 5 + bookIdx) % BOOK_SPINE_COLORS.length
+                (rowIdx * 3 + bookIdx) % BOOK_SPINE_COLORS.length
               ];
-            const tilt = rowIdx === 1 && bookIdx === 6 ? 0.22 : 0;
+            const tilt = rowIdx === 1 && bookIdx === 7 ? 0.18 : 0;
             return (
-              <mesh
+              <group
                 key={bookIdx}
-                position={[bx, -0.21 + height / 2, 0.05]}
+                position={[bx, height / 2, 0.05]}
                 rotation={[0, 0, tilt]}
-                castShadow
               >
-                <boxGeometry args={[0.14, height, 0.26]} />
-                <meshStandardMaterial color={color} roughness={0.65} />
-              </mesh>
+                <mesh castShadow receiveShadow>
+                  <boxGeometry args={[width, height, 0.28]} />
+                  <meshStandardMaterial color={color} roughness={0.55} />
+                </mesh>
+                {/* Cream page block visible along top edge */}
+                <mesh position={[0, height / 2 - 0.008, -0.01]}>
+                  <boxGeometry args={[width - 0.025, 0.018, 0.24]} />
+                  <meshStandardMaterial color="#FFFDF5" roughness={0.85} />
+                </mesh>
+              </group>
             );
           })}
         </group>
